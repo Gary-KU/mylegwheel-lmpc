@@ -1,0 +1,50 @@
+# Build outputs
+build/
+cmake-build-*/
+Debug/
+Release/
+
+# Keil MDK user/session files
+MDK-ARM/*.uvguix.*
+MDK-ARM/*.Administrator
+MDK-ARM/JLink*
+MDK-ARM/Listings/
+MDK-ARM/Objects/
+MDK-ARM/EventRecorderStub.scvd
+
+# Compiled binaries and libraries
+*.o
+*.d
+*.axf
+*.elf
+*.hex
+*.bin
+*.map
+*.htm
+*.lnp
+*.dep
+*.Bak
+*.dll
+*.so
+*.dylib
+*.exe
+
+# Python & MATLAB caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.slxc
+slprj/
+*.asv
+*.mat
+*.log
+
+# Local per-robot hardware calibration override (copy from robot_local_config.example.h)
+App/Services/Inc/robot_local_config.h
+
+# IDE & OS
+.vscode/
+.idea/
+.clangd/
+Thumbs.db
+.DS_Store

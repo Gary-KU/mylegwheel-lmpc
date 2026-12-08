@@ -1,0 +1,192 @@
+
+#include "runtime.h"
+#include "wheel_leg_task.h"
+#include "cpu_temperature.h"
+void RobotTelemetry_Capture(const WheelLegDebug *state) { (void)state; }
+#include "wheel_leg_config.h"
+#include "wheel_leg_control.h"
+#include "joint_calibration.h"
+#include "joint_calibration_config.h"
+#include "motor_command.h"
+#include "can_task.h"
+#include "imu_task.h"
+#include "leg_trajectory.h"
+#include "lqr_k.h"
+#include "sbus_receiver.h"
+#include <math.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#undef assert
+#define assert(x) do { if (!(x)) { fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x); exit(1); } } while (0)
+
+unsigned critical;
+uint32_t LMPC_TestBudget;
+uint32_t LMPC_TestClock(void) {static uint32_t clock;clock+=100;return clock;}
+FDCAN_HandleTypeDef hfdcan1;
+const JointCalibration g_joint_calibration[4]={
+ {JOINT_LF_CAN_ID,JOINT_LEFT_FRONT,0,0,1,JOINT_LF_DIRECTION},
+ {JOINT_LR_CAN_ID,JOINT_LEFT_REAR,0,0,1,JOINT_LR_DIRECTION},
+ {JOINT_RF_CAN_ID,JOINT_RIGHT_FRONT,0,0,1,JOINT_RF_DIRECTION},
+ /* Exercise shaft-rate reconstruction with a geared host fixture. */
+ {JOINT_RR_CAN_ID,JOINT_RIGHT_REAR,0,0,1.5f,JOINT_RR_DIRECTION}};
+static uint32_t now=100, calls, fail_at, created, received_mask;
+static int imu_ok=1;
+static MotorFeedback motors[8];
+static ImuSample imu;
+static SbusState remote_sample;
+static unsigned remote_ok, remote_fresh;
+static uint8_t data[2][8];
+uint8_t SBUS_GetState(SbusState *out) {
+ if(remote_ok && remote_fresh) {remote_sample.received_ms=now;++remote_sample.frame_count;}
+ *out=remote_sample;
+ out->link_ok=remote_ok && !out->frame.failsafe && !out->frame.frame_lost &&
+              (uint32_t)(now-out->received_ms)<=SBUS_TIMEOUT_MS;
+ return out->link_ok;
+}
+#if MYLEGWHEEL_A1_CURRENT
+static SbusSticks sticks_for_test;
+uint8_t SBUS_GetSticks(SbusSticks *out) {
+ *out=sticks_for_test;
+ out->valid=out->valid && remote_ok && !remote_sample.frame.failsafe && !remote_sample.frame.frame_lost;
+ out->received_ms=remote_sample.received_ms;
+ out->frame_count=remote_sample.frame_count;
+ return out->valid;
+}
+#endif
+uint32_t HAL_GetTick(void) {return now;}
+TickType_t xTaskGetTickCount(void) {return now;}
+unsigned uxTaskGetStackHighWaterMark(void *task) {assert(!task);return 512;}
+void vTaskDelayUntil(TickType_t *last,TickType_t ticks) {(void)last;assert(ticks==5);}
+int xTaskCreate(void (*fn)(void *),const char *name,unsigned stack,void *arg,unsigned priority,void *handle) {
+#ifdef TEST_FAST_LMPC
+ const unsigned expected_stack=1536U;
+#else
+ const unsigned expected_stack=1024U;
+#endif
+ assert(fn && strcmp(name,"wheel_leg")==0 && stack==expected_stack && !arg && priority==4 && !handle);
+ ++created;return pdPASS;
+}
+void Error_Handler(void) {assert(0);}
+uint8_t IMU_GetSample(ImuSample *sample) {*sample=imu;return (uint8_t)imu_ok;}
+uint8_t MotorCAN_GetFeedback(uint8_t id,MotorFeedback *f) {
+ assert(critical && id>=1 && id<=8);received_mask|=1U<<(id-1);
+ *f=motors[id-1];return f->online;
+}
+int HAL_FDCAN_AddMessageToTxFifoQ(FDCAN_HandleTypeDef *h,FDCAN_TxHeaderTypeDef *header,uint8_t *bytes) {
+ assert(h==&hfdcan1);++calls;
+ assert(header->Identifier==0x100 || header->Identifier==0x200);
+ assert(header->IdType==FDCAN_STANDARD_ID && header->TxFrameType==FDCAN_DATA_FRAME);
+ assert(header->DataLength==FDCAN_DLC_BYTES_8 && header->ErrorStateIndicator==FDCAN_ESI_ACTIVE);
+ assert(header->BitRateSwitch==FDCAN_BRS_OFF && header->FDFormat==FDCAN_CLASSIC_CAN);
+ assert(header->TxEventFifoControl==FDCAN_NO_TX_EVENTS);
+ if(calls==fail_at) return 1;
+ memcpy(data[header->Identifier==0x200],bytes,8);return HAL_OK;
+}
+#if MYLEGWHEEL_A1_CURRENT
+#include "motor_foc.h"
+#include "bsp_fdcan_deadline.h"
+static uint32_t current_mask;
+static float shaft_nm[8];
+void JointCalibration_Apply(MotorFeedback *motor) {
+ for(unsigned i=0;i<4;++i) if(motor->motor_id==g_joint_calibration[i].motor_id) {
+  motor->joint_angle_rad=motor->angle_rad;
+  motor->joint_speed_rad_s=motor->speed_rad_s;
+  motor->joint_calibrated=1;
+ }
+}
+
+uint32_t MotorFoc_Service(const float torque[8],uint32_t mask) {
+ if(mask && ++calls==fail_at) return 0;
+ current_mask=mask;
+ memset(shaft_nm,0,sizeof(shaft_nm));
+ if(mask) memcpy(shaft_nm,torque,sizeof(shaft_nm));
+ return 1;
+}
+void MotorFoc_StopAll(void) { (void)MotorFoc_Service(NULL,0); }
+void MotorFoc_OnTransportDown(void) { MotorFoc_StopAll(); }
+uint32_t MotorFoc_TransportMotionStopped(void) { return !current_mask; }
+float MotorFoc_TorqueLimitNm(uint8_t id) { (void)id;return .68f; }
+float MotorFoc_CurrentForTorque(uint8_t id,float torque) { (void)id;(void)torque;assert(0);return 0; }
+static uint32_t measured_torque_available;
+static float measured_shaft_nm[8];
+uint32_t MotorFoc_MeasuredTorqueNm(uint8_t id,float *torque) {
+ if(!measured_torque_available) return 0U;
+ *torque=measured_shaft_nm[id-1];
+ return 1U;
+}
+HAL_StatusTypeDef Fdcan_SendBounded(const FDCAN_TxHeaderTypeDef *header,const uint8_t bytes[8]) {
+ (void)header;(void)bytes;assert(0);return HAL_OK;
+}
+#endif
+static unsigned temperature_auto=1;
+#ifdef TEST_FAST_LMPC
+#define TEST_CONTROL_MS 2U
+#else
+#define TEST_CONTROL_MS 5U
+#endif
+static void step(void) {now+=TEST_CONTROL_MS;if(temperature_auto)CpuTemperature_Record(now,1,40,3300);WheelLeg_Update();
+#if MYLEGWHEEL_A1_CURRENT
+ MotorCommand_EndCycle();
+#endif
+ assert(!critical);}
+static void zero_output(const WheelLegControlOutput *o) {
+ for(unsigned s=0;s<2;s++) {
+  assert(o->wheel_torque_nm[s]==0 && o->pitch_torque_nm[s]==0);
+  assert(o->joint_torque_nm[s][0]==0 && o->joint_torque_nm[s][1]==0);
+ }
+}
+static void check_joint_commands(void) {
+ const float ratio[4]={.0316f,.0317f,.0299f,.0321f};
+ float supply=g_wheel_output.supply_voltage_v;
+ float effective=supply<8?12:supply,output_ratio=(12-effective)/10+.7f;
+ assert(fabsf(g_joint_output.output_ratio-output_ratio)<1e-6f);
+ assert(g_joint_output.effective_supply_voltage_v==effective);
+ unsigned saturated=0;
+ for(unsigned i=0;i<4;i++) {
+  const JointCalibration *cal=&g_joint_calibration[i];
+  float raw=motors[cal->motor_id-1].joint_speed_rad_s*cal->ratio*cal->direction;
+  float s=fabsf(raw);
+  float emf=g_dual_hold.back_emf_ratio*(.00008f*s*s*s-.0035f*s*s+.2322f*s)*1000;
+  if(raw<0) emf=-emf;
+  /* Independent expectation: back-EMF is in raw shaft voltage coordinates;
+   * flipping torque polarity must not flip the final speed compensation. */
+  float torque_mv=g_dual_hold.joint_torque_nm[i]/ratio[i]*output_ratio*1000;
+  float raw_request=g_dual_hold.direction[i]*torque_mv+emf;
+  float limit=g_dual_hold.voltage_limit_mv;
+  /* Independent arithmetic below checks the request within 0.02 mV. At
+   * exactly the clamp, rounding order can straddle it: classify the final
+   * published float used by the actuator rather than an equivalent reorder. */
+  if(fabsf(g_joint_output.requested_mv[i])>limit) saturated=1;
+  float clamped=fmaxf(-limit,fminf(limit,raw_request));
+  int actual=g_dual_hold.voltage_mv[cal->motor_id-1];
+  assert(abs(actual-(int)clamped)<=1);
+  assert(actual==g_joint_output.voltage_mv[i]);
+  assert(fabsf(g_joint_output.torque_voltage_mv[i]-torque_mv)<.02f);
+  assert(fabsf(g_joint_output.back_emf_mv[i]-g_dual_hold.direction[i]*emf)<.02f);
+  assert(fabsf(g_joint_output.requested_mv[i]-g_dual_hold.direction[i]*raw_request)<.02f);
+  assert(fabsf(g_joint_output.speed_rad_s[i]-g_dual_hold.direction[i]*raw)<1e-5f);
+  unsigned slot=cal->motor_id-1;
+  uint16_t encoded=(uint16_t)data[slot/4][2*(slot%4)]|
+                   ((uint16_t)data[slot/4][2*(slot%4)+1]<<8);
+  assert(encoded==(uint16_t)actual);
+ }
+ assert(g_joint_output.saturated==saturated);
+}
+#if MOTOR_COMMAND_TX_ENABLED
+static void axial_feedback(float length,float velocity) {
+ float q[2];LegModel model;
+ assert(leg_inverse(.03f,length,1.57f,1.57f,q));
+ assert(leg_model(q[0],q[1],LEG_BRANCH_DOWN,&model));
+ float det=model.jacobian[0]*model.jacobian[3]-model.jacobian[1]*model.jacobian[2];
+ assert(fabsf(det)>1e-6f);
+ for(unsigned side=0;side<2;side++) {
+  MotorFeedback *front=&motors[g_joint_calibration[2*side].motor_id-1];
+  MotorFeedback *rear=&motors[g_joint_calibration[2*side+1].motor_id-1];
+  front->joint_angle_rad=q[1];rear->joint_angle_rad=q[0];
+  front->joint_speed_rad_s=-model.jacobian[2]*velocity/det;
+  rear->joint_speed_rad_s=model.jacobian[3]*velocity/det;
+ }
+}
+
+#endif

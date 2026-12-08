@@ -1,0 +1,57 @@
+{
+  "total_mass_kg": 1.5999999999999999,
+  "body_mass_kg": 1.25,
+  "other_mass_kg": 0.3499999999999999,
+  "wheel_radius_m": 0.0325,
+  "body_com_height_m": 0.04,
+  "wheel_width_m": 0.024,
+  "body_dimensions_m": [
+    0.12,
+    0.15,
+    0.05
+  ],
+  "plate_thickness_m": 0.007,
+  "Ts": 0.005,
+  "prediction_horizon": 10,
+  "control_horizon": 10,
+  "R": [
+    1.0,
+    1.0
+  ],
+  "torque_limit_nm": [
+    0.1,
+    0.3
+  ],
+  "torque_step_nm": [
+    0.003,
+    0.002
+  ],
+  "joint_limit_nm": 0.68,
+  "state_order": [
+    "theta",
+    "dtheta",
+    "x",
+    "dx",
+    "phi",
+    "dphi"
+  ],
+  "feedback_convention": "analytical B, u = -K * x",
+  "objective": "OBJECTIVE_SCALE * sum ||u_k + K_ref(L)*x_k - [wheel_bias_nm, 0]||_R^2",
+  "objective_scale": 10000.0,
+  "reference_policy_source": "models/parking_gains.json",
+  "leg_feedback_scale": 1.8,
+  "length_grid_m": [
+    0.04,
+    0.05,
+    0.06,
+    0.07,
+    0.08,
+    0.09,
+    0.1,
+    0.11,
+    0.12,
+    0.13,
+    0.14
+  ],
+  "length_schedule": "nearest table, clamped to [0.040, 0.140] m"
+}

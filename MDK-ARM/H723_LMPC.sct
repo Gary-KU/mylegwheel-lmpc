@@ -1,0 +1,21 @@
+; Keep normal data/stack in DTCM; DMA1 buffers must reside in AXI SRAM.
+LR_IROM1 0x08000000 0x00100000 {
+  ER_IROM1 0x08000000 0x00100000 {
+    *.o (RESET, +First)
+    *(InRoot$$Sections)
+    .ANY (+RO)
+    .ANY (+XO)
+  }
+  RW_LED_DMA 0x24000000 0x00000400 {
+    * (.led_dma)
+  }
+  RW_SBUS_DMA 0x24000400 0x00000400 {
+    * (.sbus_dma)
+  }
+  RW_LMPC_TRACE 0x24000800 0x00008000 {
+    * (.bss.lmpc_startup_trace)
+  }
+  RW_IRAM1 0x20000000 0x00020000 {
+    .ANY (+RW +ZI)
+  }
+}

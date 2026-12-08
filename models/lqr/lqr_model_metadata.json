@@ -1,0 +1,69 @@
+{
+  "parameters": {
+    "total_mass_kg": 1.45,
+    "non_body_mass_kg": 0.35,
+    "body_mass_kg": 1.1,
+    "body_length_m": 0.12,
+    "body_width_m": 0.15,
+    "body_height_m": 0.05,
+    "wheel_radius_m": 0.0325,
+    "wheel_width_m": 0.024,
+    "plate_thickness_m": 0.007,
+    "plate_height_m": 0.02,
+    "upper_link_m": 0.05,
+    "lower_link_m": 0.105,
+    "hip_gap_m": 0.06,
+    "leg_length_m": 0.1,
+    "wheel_torque_limit_nm": 0.03,
+    "joint_torque_limit_nm": 0.68,
+    "Ts": 0.005,
+    "length_min_m": 0.04,
+    "length_max_m": 0.14,
+    "Q": [
+      400,
+      15,
+      20,
+      10,
+      200,
+      10
+    ],
+    "R": [
+      1,
+      0.5
+    ],
+    "feedback_gain_scale": [
+      1.15,
+      1.15
+    ],
+    "support_kp": 100,
+    "support_ki": 50,
+    "support_kd": 20,
+    "gravity_m_s2": 9.80665,
+    "non_body_mass_scale": 0.40423465241236506,
+    "wheel_density_kg_m3": 2021.1732620618252,
+    "plate_density_kg_m3": 323.38772192989205,
+    "wheel_mass_per_side_kg": 0.16096497286824266,
+    "leg_mass_per_side_kg": 0.014035027131757314,
+    "wheel_inertia_per_side": 8.5009626296040662E-5,
+    "leg_inertia_per_side": 1.0146155030666223E-5,
+    "body_pitch_inertia_per_side": 0.00077458333333333329,
+    "support_feedforward_n": 5.5312940988216477,
+    "phi1_initial_deg": 209.84821852182932,
+    "phi4_initial_deg": -29.848218521829303,
+    "passive_initial_deg": -104.4775121859299,
+    "body_initial_height_m": 0.1675
+  },
+  "mass_split_estimated": true,
+  "max_linear_pole_radius": 0.99645746413450553,
+  "state_order": [
+    "theta",
+    "dtheta",
+    "x",
+    "dx",
+    "phi",
+    "dphi"
+  ],
+  "matrix_storage": "MATLAB column-major 2x6: K[row+2*column]",
+  "firmware_feedback": "u=-K*(state-reference)",
+  "simscape_feedback": "u=+K*x because actuator coordinates oppose analytical inputs"
+}

@@ -1,0 +1,35 @@
+
+#ifndef RUNTIME_H
+#define RUNTIME_H
+#include <stdint.h>
+#include <stddef.h>
+#include <assert.h>
+typedef uint32_t TickType_t;
+typedef uint32_t StackType_t;
+typedef struct {int unused;} FDCAN_HandleTypeDef;
+typedef struct {
+ uint32_t Identifier,IdType,TxFrameType,DataLength,ErrorStateIndicator;
+ uint32_t BitRateSwitch,FDFormat,TxEventFifoControl;
+} FDCAN_TxHeaderTypeDef;
+extern FDCAN_HandleTypeDef hfdcan1;
+extern unsigned critical;
+#define taskENTER_CRITICAL() (++critical)
+#define taskEXIT_CRITICAL() (assert(critical),--critical)
+#define pdMS_TO_TICKS(x) ((TickType_t)(x))
+#define pdPASS 1
+#define HAL_OK 0
+#define FDCAN_STANDARD_ID 1
+#define FDCAN_DATA_FRAME 2
+#define FDCAN_DLC_BYTES_8 8
+#define FDCAN_ESI_ACTIVE 3
+#define FDCAN_BRS_OFF 4
+#define FDCAN_CLASSIC_CAN 5
+#define FDCAN_NO_TX_EVENTS 6
+uint32_t HAL_GetTick(void);
+TickType_t xTaskGetTickCount(void);
+unsigned uxTaskGetStackHighWaterMark(void *);
+void vTaskDelayUntil(TickType_t *,TickType_t);
+int xTaskCreate(void (*)(void *),const char *,unsigned,void *,unsigned,void *);
+void Error_Handler(void);
+int HAL_FDCAN_AddMessageToTxFifoQ(FDCAN_HandleTypeDef *,FDCAN_TxHeaderTypeDef *,uint8_t *);
+#endif
