@@ -47,8 +47,8 @@ LENGTHS_M = np.round(np.arange(0.040, 0.141, 0.010), 3)
 
 # Actuator authority envelope and per-5ms slew limits
 LIMIT = np.array([0.100, 0.300])  # [T_wheel (Nm), Tp_leg (Nm)]
-STEP = np.array([0.003, 0.002])   # [dT_wheel (Nm/step), dTp_leg (Nm/step)]
-LEG_FEEDBACK_SCALE = 1.80
+STEP = np.array([0.015, 0.025])   # [dT_wheel (Nm/step), dTp_leg (Nm/step)]
+LEG_FEEDBACK_SCALE = 1.40
 R = np.diag([1.0, 1.0])
 OBJECTIVE_SCALE = 10000.0
 

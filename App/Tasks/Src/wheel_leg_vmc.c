@@ -4,6 +4,9 @@
 #include "lqr_k.h"
 #include <stddef.h>
 
+volatile float g_balance_roll_force_n;
+static float roll_rate_filtered;
+
 volatile DualHoldDebug g_dual_hold = {
     .target_m = LEG_DEFAULT_TARGET_M,
     .position_kp = LEG_DEFAULT_POSITION_KP,
@@ -332,6 +335,22 @@ uint32_t WheelLegVmc_Update(const WheelLegDebug *state, uint32_t output_owned) {
         sync_priority_active = sync_priority_scale < 0.999999f &&
                                fmaxf(fabsf(sync_applied[0]), fabsf(sync_applied[1])) > 1e-6f;
 
+        float roll_diff_n = 0.0f;
+#if BALANCE_ROLL_ENABLE
+        if (active && g_balance.enable && state->imu_valid &&
+            isfinite(g_balance_roll_rad) && isfinite(g_balance_roll_rate_rad_s)) {
+            const float roll_alpha = dt / (BALANCE_ROLL_RATE_FILTER_S + dt);
+            roll_rate_filtered += roll_alpha * (g_balance_roll_rate_rad_s - roll_rate_filtered);
+            const float roll_err = continuous_deadband(g_balance_roll_rad, BALANCE_ROLL_DEADBAND_RAD);
+            roll_diff_n = clamp_symmetric(
+                BALANCE_ROLL_KP_N_PER_RAD * roll_err + BALANCE_ROLL_KD_N_S_PER_RAD * roll_rate_filtered,
+                BALANCE_ROLL_FORCE_LIMIT_N);
+        } else {
+            roll_rate_filtered = 0.0f;
+        }
+#endif
+        g_balance_roll_force_n = roll_diff_n;
+
         for (unsigned side = 0U; side < 2U; ++side) {
             sync_used[side] = sync_priority_scale * sync_applied[side];
             pitch[side] += sync_used[side];
@@ -373,8 +392,9 @@ uint32_t WheelLegVmc_Update(const WheelLegDebug *state, uint32_t output_owned) {
             overlength_force[side] =
                 -overlength_blend * c.overlength_kp_n_per_m *
                 smooth_extension(-error[side] - c.overlength_margin_m, c.overlength_transition_m);
+            const float roll_force = (side == 0U) ? -roll_diff_n : roll_diff_n;
             float base = c.speed_kp * speed_error + feedforward + overlength_force[side] +
-                         load_applied[side];
+                         load_applied[side] + roll_force;
             if (!isfinite(next) || !isfinite(base) || !isfinite(base + next)) {
                 status = 3U;
                 stop_requested = 1;

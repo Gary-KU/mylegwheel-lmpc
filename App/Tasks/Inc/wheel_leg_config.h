@@ -218,6 +218,16 @@
 #define RIGHT_LEG_BRANCH LEG_BRANCH_DOWN
 #define BODY_PITCH_AXIS 0U
 #define BODY_PITCH_DIRECTION (-1.0f)
+#define BODY_ROLL_AXIS 1U
+#define BODY_ROLL_DIRECTION 1.0f /* Positive roll = right side down; verify sign in read-only mode */
+#ifndef BALANCE_ROLL_ENABLE
+#define BALANCE_ROLL_ENABLE 1U
+#endif
+#define BALANCE_ROLL_KP_N_PER_RAD 18.0f
+#define BALANCE_ROLL_KD_N_S_PER_RAD 2.8f
+#define BALANCE_ROLL_DEADBAND_RAD 0.008f
+#define BALANCE_ROLL_RATE_FILTER_S 0.015f
+#define BALANCE_ROLL_FORCE_LIMIT_N 4.5f
 #define WHEEL_LEFT_DIRECTION (-1)
 #define WHEEL_RIGHT_DIRECTION 1
 

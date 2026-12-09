@@ -10,6 +10,8 @@
 
 static uint8_t observer_initialized;
 static uint32_t last_update_ms;
+volatile float g_balance_roll_rad;
+volatile float g_balance_roll_rate_rad_s;
 static float wheel_position_m[2];
 static float previous_wheel_speed_m_s[2];
 static uint8_t previous_state_valid[2];
@@ -136,15 +138,21 @@ void WheelLegObserver_Acquire(WheelLegDebug *out) {
         out->status = WHEEL_LEG_BAD_TIMING;
     } else {
         if (IMU_GetSample(&imu) && isfinite(imu.attitude_deg[BODY_PITCH_AXIS]) &&
+            isfinite(imu.attitude_deg[BODY_ROLL_AXIS]) &&
             isfinite(imu.gyro_rad_s[0]) && isfinite(imu.gyro_rad_s[1]) &&
             isfinite(imu.gyro_rad_s[2])) {
             out->imu_valid = 1U;
             out->body_pitch_rad =
                 BODY_PITCH_DIRECTION * imu.attitude_deg[BODY_PITCH_AXIS] * DEG_TO_RAD;
+            g_balance_roll_rad =
+                BODY_ROLL_DIRECTION * imu.attitude_deg[BODY_ROLL_AXIS] * DEG_TO_RAD;
+            g_balance_roll_rate_rad_s = BODY_ROLL_DIRECTION * imu.gyro_rad_s[BODY_ROLL_AXIS];
             for (unsigned axis = 0U; axis < 3U; ++axis) {
                 out->gyro_rad_s[axis] = imu.gyro_rad_s[axis];
             }
         } else {
+            g_balance_roll_rad = 0.0f;
+            g_balance_roll_rate_rad_s = 0.0f;
             feedback_error(out, WHEEL_LEG_FEEDBACK_IMU, 0U, 0U);
         }
 

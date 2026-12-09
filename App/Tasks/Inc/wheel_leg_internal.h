@@ -161,6 +161,9 @@ int WheelLegBalance_ComputeWheelOutput(const WheelLegDebug *state, float torque,
 uint32_t WheelLegBalance_RunWheelTest(const WheelLegDebug *state);
 
 /* Leg VMC support & synchronization module */
+extern volatile float g_balance_roll_rad;
+extern volatile float g_balance_roll_rate_rad_s;
+extern volatile float g_balance_roll_force_n;
 void WheelLegVmc_ClearJointOutput(void);
 uint32_t WheelLegVmc_Update(const WheelLegDebug *state, uint32_t output_owned);
 #if ROBOT_LEG_PD_TEST_SIDE >= 0
